@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Konversi Data Kandidat</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #0d0f13;
+    --surface: #161920;
+    --surface2: #1e2230;
+    --border: #2a2f3e;
+    --accent: #5de0a5;
+    --accent2: #3bb5ff;
+    --warn: #ffb547;
+    --text: #e8eaf0;
+    --text-muted: #7a8098;
+    --red: #ff5f6d;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+
+  /* noise texture */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  header {
+    padding: 2.5rem 3rem 2rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    position: relative;
+    z-index: 1;
+  }
+
+  .logo-mark {
+    width: 48px; height: 48px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.2rem;
+    color: #0d0f13;
+    flex-shrink: 0;
+  }
+
+  .header-text h1 {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.5rem;
+    letter-spacing: -0.03em;
+  }
+
+  .header-text p {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-top: 2px;
+    font-family: 'DM Mono', monospace;
+    font-weight: 400;
+  }
+
+  main {
+    flex: 1;
+    padding: 2.5rem 3rem;
+    max-width: 960px;
+    width: 100%;
+    margin: 0 auto;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Upload zone */
+  .upload-zone {
+    border: 1.5px dashed var(--border);
+    border-radius: 16px;
+    padding: 3.5rem 2rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    background: var(--surface);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .upload-zone::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse 60% 50% at 50% 100%, rgba(93,224,165,0.05) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(93,224,165,0.04);
+  }
+
+  .upload-zone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .upload-icon {
+    width: 56px; height: 56px;
+    margin: 0 auto 1.2rem;
+    background: var(--surface2);
+    border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--border);
+  }
+
+  .upload-icon svg { width: 24px; height: 24px; stroke: var(--accent); }
+
+  .upload-zone h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.2rem;
+    font-weight: 700;
+    margin-bottom: 0.4rem;
+  }
+
+  .upload-zone p {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+
+  .upload-zone .badge {
+    display: inline-block;
+    margin-top: 1rem;
+    padding: 0.25rem 0.75rem;
+    background: rgba(93,224,165,0.1);
+    border: 1px solid rgba(93,224,165,0.2);
+    border-radius: 999px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--accent);
+    letter-spacing: 0.05em;
+  }
+
+  /* Config panel */
+  .config-panel {
+    display: none;
+    margin-top: 1.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .config-panel.show { display: block; }
+
+  .panel-header {
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .panel-header h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .file-info {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .panel-body { padding: 1.5rem; }
+
+  .info-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .info-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem;
+  }
+
+  .info-card .label {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    font-family: 'DM Mono', monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.4rem;
+  }
+
+  .info-card .value {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 1.5rem;
+  }
+
+  .info-card .value.accent { color: var(--accent); }
+  .info-card .value.blue { color: var(--accent2); }
+  .info-card .value.warn { color: var(--warn); }
+
+  /* Column mapping */
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .column-groups {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .col-group {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem;
+  }
+
+  .col-group h4 {
+    font-size: 0.75rem;
+    font-family: 'DM Mono', monospace;
+    color: var(--accent);
+    margin-bottom: 0.6rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .col-group h4.blue { color: var(--accent2); }
+
+  .col-list {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .col-tag {
+    font-size: 0.65rem;
+    font-family: 'DM Mono', monospace;
+    padding: 0.2rem 0.5rem;
+    background: rgba(93,224,165,0.08);
+    border: 1px solid rgba(93,224,165,0.15);
+    border-radius: 4px;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+
+  .col-tag.blue {
+    background: rgba(59,181,255,0.08);
+    border-color: rgba(59,181,255,0.15);
+    color: var(--accent2);
+  }
+
+  /* Repeating cols config */
+  .repeat-config {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .repeat-config p {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-bottom: 0.75rem;
+    line-height: 1.5;
+  }
+
+  .checkbox-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .checkbox-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.3rem 0.6rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-size: 0.72rem;
+    font-family: 'DM Mono', monospace;
+  }
+
+  .checkbox-item:hover {
+    border-color: var(--accent2);
+    background: rgba(59,181,255,0.05);
+  }
+
+  .checkbox-item input { display: none; }
+
+  .checkbox-item .check-box {
+    width: 14px; height: 14px;
+    border: 1.5px solid var(--border);
+    border-radius: 3px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.15s;
+  }
+
+  .checkbox-item.checked .check-box {
+    background: var(--accent2);
+    border-color: var(--accent2);
+  }
+
+  .checkbox-item.checked .check-box::after {
+    content: '✓';
+    font-size: 0.6rem;
+    color: #fff;
+    font-weight: 700;
+  }
+
+  /* Convert button */
+  .btn-convert {
+    width: 100%;
+    padding: 0.9rem;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none;
+    border-radius: 10px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: #0d0f13;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.02em;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-convert:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px rgba(93,224,165,0.25);
+  }
+
+  .btn-convert:active { transform: translateY(0); }
+
+  .btn-convert:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  /* Result */
+  .result-panel {
+    display: none;
+    margin-top: 1.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .result-panel.show { display: block; }
+
+  .result-header {
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .result-header h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .result-actions { display: flex; gap: 0.5rem; }
+
+  .btn-small {
+    padding: 0.4rem 0.8rem;
+    border-radius: 6px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    border: none;
+  }
+
+  .btn-dl {
+    background: var(--accent);
+    color: #0d0f13;
+  }
+
+  .btn-dl:hover { opacity: 0.85; }
+
+  .btn-xl {
+    background: #1d6f42;
+    color: #fff;
+    border: 1px solid #2a9d5c;
+  }
+
+  .btn-xl:hover { background: #238b52; }
+
+  .preview-table-wrap {
+    overflow-x: auto;
+    max-height: 380px;
+    overflow-y: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.72rem;
+    font-family: 'DM Mono', monospace;
+  }
+
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
+  th {
+    background: var(--surface2);
+    padding: 0.6rem 0.75rem;
+    text-align: left;
+    font-weight: 500;
+    color: var(--accent);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  td {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid rgba(42,47,62,0.5);
+    color: var(--text);
+    white-space: nowrap;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  tr:hover td { background: rgba(255,255,255,0.02); }
+
+  .result-footer {
+    padding: 0.75rem 1.5rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    font-family: 'DM Mono', monospace;
+  }
+
+  .stat-badge {
+    padding: 0.2rem 0.5rem;
+    background: rgba(93,224,165,0.1);
+    border: 1px solid rgba(93,224,165,0.2);
+    border-radius: 4px;
+    color: var(--accent);
+  }
+
+  /* Log */
+  .log-panel {
+    display: none;
+    margin-top: 1rem;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem;
+    max-height: 150px;
+    overflow-y: auto;
+  }
+
+  .log-panel.show { display: block; }
+
+  .log-entry {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    margin-bottom: 0.2rem;
+    display: flex;
+    gap: 0.75rem;
+  }
+
+  .log-entry .time { color: var(--accent2); flex-shrink: 0; }
+  .log-entry.ok .msg { color: var(--accent); }
+  .log-entry.warn .msg { color: var(--warn); }
+  .log-entry.err .msg { color: var(--red); }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-mark">CV</div>
+  <div class="header-text">
+    <h1>Konversi Data Kandidat</h1>
+    <p>multi-row → single-row per kandidat · CSV transformer</p>
+  </div>
+</header>
+
+<main>
+  <!-- Upload -->
+  <div class="upload-zone" id="uploadZone">
+    <input type="file" id="fileInput" accept=".csv">
+    <div class="upload-icon">
+      <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+      </svg>
+    </div>
+    <h2>Upload file CSV kandidat</h2>
+    <p>Drag &amp; drop atau klik untuk memilih file</p>
+    <span class="badge">.CSV FORMAT</span>
+  </div>
+
+  <!-- Config -->
+  <div class="config-panel" id="configPanel">
+    <div class="panel-header">
+      <h3><span class="status-dot"></span> File Terdeteksi</h3>
+      <span class="file-info" id="fileInfo">—</span>
+    </div>
+    <div class="panel-body">
+      <div class="info-grid">
+        <div class="info-card">
+          <div class="label">Total Baris</div>
+          <div class="value accent" id="totalRows">—</div>
+        </div>
+        <div class="info-card">
+          <div class="label">Kandidat Unik</div>
+          <div class="value blue" id="uniqueCandidates">—</div>
+        </div>
+        <div class="info-card">
+          <div class="label">Total Kolom</div>
+          <div class="value warn" id="totalCols">—</div>
+        </div>
+      </div>
+
+      <div class="section-title">Kolom ID Kandidat</div>
+      <div style="margin-bottom:1rem;">
+        <select id="idColumn" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:0.5rem 0.75rem;border-radius:8px;font-family:'DM Mono',monospace;font-size:0.8rem;width:100%;outline:none;cursor:pointer;">
+        </select>
+      </div>
+
+      <div class="section-title">Kolom Data Berulang (Historical)</div>
+      <div class="repeat-config">
+        <p>Centang kolom yang nilainya berbeda antar baris untuk kandidat yang sama. Kolom-kolom ini akan diubah menjadi kolom horizontal (<code>Kolom_1</code>, <code>Kolom_2</code>, dst.)</p>
+        <div class="checkbox-grid" id="checkboxGrid"></div>
+      </div>
+
+      <button class="btn-convert" id="btnConvert" onclick="runConversion()">
+        ⚡ Konversi Sekarang
+      </button>
+
+      <div class="log-panel" id="logPanel"></div>
+    </div>
+  </div>
+
+  <!-- Result -->
+  <div class="result-panel" id="resultPanel">
+    <div class="result-header">
+      <h3>✓ Hasil Konversi</h3>
+      <div class="result-actions">
+        <button class="btn-small btn-dl" onclick="downloadCSV()">↓ Download CSV</button>
+        <button class="btn-small btn-xl" onclick="downloadExcel()">↓ Download Excel</button>
+      </div>
+    </div>
+    <div class="preview-table-wrap">
+      <table id="previewTable"></table>
+    </div>
+    <div class="result-footer" id="resultFooter"></div>
+  </div>
+</main>
+
+<script>
+// ─── State ───────────────────────────────────────────────
+let parsedData = [];   // [{col:val}, ...]
+let headers = [];
+let outputData = [];   // converted rows
+let outputHeaders = [];
+
+// ─── Drag & Drop ────────────────────────────────────────
+const uploadZone = document.getElementById('uploadZone');
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) processFile(file);
+});
+document.getElementById('fileInput').addEventListener('change', e => {
+  if (e.target.files[0]) processFile(e.target.files[0]);
+});
+
+// ─── CSV Parser ──────────────────────────────────────────
+function parseCSV(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return { headers: [], rows: [] };
+  const hdrs = parseCSVLine(lines[0]);
+  const rows = lines.slice(1).map(l => {
+    const vals = parseCSVLine(l);
+    const obj = {};
+    hdrs.forEach((h, i) => obj[h] = (vals[i] ?? '').trim());
+    return obj;
+  }).filter(r => Object.values(r).some(v => v !== ''));
+  return { headers: hdrs, rows };
+}
+
+function parseCSVLine(line) {
+  const result = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i+1] === '"') { current += '"'; i++; }
+      else inQuotes = !inQuotes;
+    } else if (ch === ',' && !inQuotes) {
+      result.push(current);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current);
+  return result;
+}
+
+// ─── Process uploaded file ───────────────────────────────
+function processFile(file) {
+  if (!file.name.endsWith('.csv')) {
+    alert('Harap upload file .csv');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = e => {
+    const { headers: hdrs, rows } = parseCSV(e.target.result);
+    headers = hdrs;
+    parsedData = rows;
+    renderConfig(file.name, rows, hdrs);
+  };
+  reader.readAsText(file, 'UTF-8');
+}
+
+// ─── Render config panel ─────────────────────────────────
+function renderConfig(filename, rows, hdrs) {
+  document.getElementById('fileInfo').textContent = filename;
+  document.getElementById('totalRows').textContent = rows.length;
+  document.getElementById('totalCols').textContent = hdrs.length;
+
+  // ID column selector — try to auto-detect
+  const idSel = document.getElementById('idColumn');
+  idSel.innerHTML = '';
+  hdrs.forEach(h => {
+    const opt = document.createElement('option');
+    opt.value = h; opt.textContent = h;
+    idSel.appendChild(opt);
+  });
+  // Auto-select: pick first col with 'id' or 'candidate' in name
+  const autoId = hdrs.find(h => /id|candidate|kandidat/i.test(h)) || hdrs[0];
+  idSel.value = autoId;
+  idSel.addEventListener('change', () => renderCheckboxes(rows, hdrs, idSel.value));
+  renderCheckboxes(rows, hdrs, autoId);
+
+  document.getElementById('configPanel').classList.add('show');
+  document.getElementById('resultPanel').classList.remove('show');
+}
+
+function renderCheckboxes(rows, hdrs, idCol) {
+  // Count unique candidates
+  const ids = [...new Set(rows.map(r => r[idCol]).filter(Boolean))];
+  document.getElementById('uniqueCandidates').textContent = ids.length;
+
+  // Auto-detect repeating columns: cols that vary within the same ID group
+  const grid = document.getElementById('checkboxGrid');
+  grid.innerHTML = '';
+
+  const repeatCols = new Set();
+  ids.forEach(id => {
+    const group = rows.filter(r => r[idCol] === id);
+    if (group.length < 2) return;
+    hdrs.forEach(h => {
+      if (h === idCol) return;
+      const vals = [...new Set(group.map(r => r[h] || '').filter(Boolean))];
+      if (vals.length > 1) repeatCols.add(h);
+    });
+  });
+
+  hdrs.forEach(h => {
+    if (h === idCol) return;
+    const isRepeat = repeatCols.has(h);
+    const item = document.createElement('label');
+    item.className = 'checkbox-item' + (isRepeat ? ' checked' : '');
+    item.dataset.col = h;
+    item.innerHTML = `<input type="checkbox" ${isRepeat ? 'checked' : ''}><span class="check-box"></span><span>${h}</span>`;
+    item.addEventListener('click', () => {
+      item.classList.toggle('checked');
+      item.querySelector('input').checked = item.classList.contains('checked');
+    });
+    grid.appendChild(item);
+  });
+}
+
+// ─── Conversion logic ─────────────────────────────────────
+function runConversion() {
+  const idCol = document.getElementById('idColumn').value;
+  const repeatingCols = [...document.querySelectorAll('.checkbox-item.checked')].map(el => el.dataset.col);
+
+  if (!idCol) { addLog('Pilih kolom ID kandidat dahulu.', 'err'); return; }
+
+  document.getElementById('logPanel').classList.add('show');
+  clearLog();
+  addLog(`Memulai konversi — ID kolom: "${idCol}"`, 'ok');
+  addLog(`Kolom berulang: ${repeatingCols.length} dipilih`, 'ok');
+
+  const staticCols = headers.filter(h => h !== idCol && !repeatingCols.includes(h));
+  const ids = [...new Set(parsedData.map(r => r[idCol]).filter(Boolean))];
+  addLog(`Kandidat unik: ${ids.length}`, 'ok');
+
+  // Find max repetition count
+  let maxCount = 0;
+  ids.forEach(id => {
+    const group = parsedData.filter(r => r[idCol] === id);
+    if (group.length > maxCount) maxCount = group.length;
+  });
+  addLog(`Maks. baris per kandidat: ${maxCount}`, maxCount > 1 ? 'warn' : 'ok');
+
+  // Build output headers
+  const outHdrs = [idCol, ...staticCols];
+  for (let i = 1; i <= maxCount; i++) {
+    repeatingCols.forEach(rc => {
+      outHdrs.push(maxCount > 1 ? `${rc}_${i}` : rc);
+    });
+  }
+
+  // Build output rows
+  const outRows = ids.map(id => {
+    const group = parsedData.filter(r => r[idCol] === id);
+    const outRow = { [idCol]: id };
+
+    // Static cols — take first non-empty value
+    staticCols.forEach(c => {
+      const val = group.map(r => r[c]).find(v => v && v !== '') || '';
+      outRow[c] = val;
+    });
+
+    // Repeating cols — expand
+    group.forEach((r, i) => {
+      repeatingCols.forEach(rc => {
+        const key = maxCount > 1 ? `${rc}_${i+1}` : rc;
+        outRow[key] = r[rc] || '';
+      });
+    });
+
+    // Fill missing slots with empty
+    for (let i = group.length + 1; i <= maxCount; i++) {
+      repeatingCols.forEach(rc => {
+        const key = maxCount > 1 ? `${rc}_${i}` : rc;
+        if (!(key in outRow)) outRow[key] = '';
+      });
+    }
+
+    return outRow;
+  });
+
+  outputData = outRows;
+  outputHeaders = outHdrs;
+
+  addLog(`Konversi selesai → ${outRows.length} baris, ${outHdrs.length} kolom`, 'ok');
+  renderResult(outRows, outHdrs);
+}
+
+// ─── Render result ────────────────────────────────────────
+function renderResult(rows, hdrs) {
+  const table = document.getElementById('previewTable');
+  table.innerHTML = '';
+
+  const thead = document.createElement('thead');
+  const hrow = document.createElement('tr');
+  hdrs.forEach(h => {
+    const th = document.createElement('th');
+    th.textContent = h;
+    hrow.appendChild(th);
+  });
+  thead.appendChild(hrow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  rows.slice(0, 50).forEach(r => {
+    const tr = document.createElement('tr');
+    hdrs.forEach(h => {
+      const td = document.createElement('td');
+      td.textContent = r[h] || '';
+      td.title = r[h] || '';
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+
+  const footer = document.getElementById('resultFooter');
+  footer.innerHTML = `
+    <span class="stat-badge">${rows.length} kandidat</span>
+    <span class="stat-badge">${hdrs.length} kolom</span>
+    ${rows.length > 50 ? `<span style="color:var(--warn);">Preview: 50 dari ${rows.length} baris</span>` : ''}
+    <span style="margin-left:auto;">Data lengkap tersedia di file download</span>
+  `;
+
+  document.getElementById('resultPanel').classList.add('show');
+}
+
+// ─── Download ──────────────────────────────────────────────
+function downloadCSV() {
+  if (!outputData.length) return;
+
+  function escCSV(val) {
+    const s = String(val ?? '');
+    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+    return s;
+  }
+
+  const lines = [
+    outputHeaders.map(escCSV).join(','),
+    ...outputData.map(r => outputHeaders.map(h => escCSV(r[h] ?? '')).join(','))
+  ];
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'kandidat_konversi.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+  addLog('File CSV berhasil didownload.', 'ok');
+}
+
+// ─── Download Excel ────────────────────────────────────────
+function downloadExcel() {
+  if (!outputData.length) return;
+
+  // Build array-of-arrays: header row + data rows
+  const aoa = [
+    outputHeaders,
+    ...outputData.map(r => outputHeaders.map(h => r[h] ?? ''))
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+  // Style header row: bold + green fill
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  for (let C = range.s.c; C <= range.e.c; C++) {
+    const cellAddr = XLSX.utils.encode_cell({ r: 0, c: C });
+    if (!ws[cellAddr]) continue;
+    ws[cellAddr].s = {
+      font: { bold: true, color: { rgb: 'FFFFFF' } },
+      fill: { fgColor: { rgb: '1d6f42' } },
+      alignment: { wrapText: true, vertical: 'center' }
+    };
+  }
+
+  // Auto column widths
+  const colWidths = outputHeaders.map((h, i) => {
+    const maxLen = Math.max(
+      h.length,
+      ...outputData.map(r => String(r[h] ?? '').length)
+    );
+    return { wch: Math.min(maxLen + 2, 40) };
+  });
+  ws['!cols'] = colWidths;
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Kandidat');
+  XLSX.writeFile(wb, 'kandidat_konversi.xlsx');
+  addLog('File Excel (.xlsx) berhasil didownload.', 'ok');
+}
+
+
+function addLog(msg, type = '') {
+  const panel = document.getElementById('logPanel');
+  const now = new Date().toLocaleTimeString('id-ID', { hour12: false });
+  const entry = document.createElement('div');
+  entry.className = `log-entry ${type}`;
+  entry.innerHTML = `<span class="time">${now}</span><span class="msg">${msg}</span>`;
+  panel.appendChild(entry);
+  panel.scrollTop = panel.scrollHeight;
+}
+
+function clearLog() {
+  document.getElementById('logPanel').innerHTML = '';
+}
+</script>
+</body>
+</html>
